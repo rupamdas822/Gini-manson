@@ -192,6 +192,17 @@
             .date-filter { width: 100%; }
             .date-filter input { flex: 1; }
         }
+        @media (max-width: 768px) {
+            .products-container { padding: 10px; overflow-x: visible; }
+            .products-table, .products-table tbody, .products-table tr, .products-table td { display: block; width: 100%; }
+            .products-table thead { display: none; }
+            .products-table tr { border: 1px solid #f0e4d8; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; background: #fff; }
+            .products-table td { border: none; padding: 7px 2px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; }
+            .products-table td::before { content: attr(data-label); font-size: 0.7rem; color: #8B7355; text-transform: uppercase; font-weight: 600; text-align: left; flex-shrink: 0; }
+            .products-table td[data-label="Product"] { font-size: 1rem; }
+            .products-table td[data-label="Actions"] { border-top: 1px dashed #f0e4d8; margin-top: 4px; padding-top: 10px; }
+            .scanner-input input, .scanner-input button { width: 100%; }
+        }
         .loading { text-align: center; padding: 40px; }
         .loading-spinner { width: 40px; height: 40px; border: 3px solid #f0e4d8; border-top-color: #8B4513; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 15px; }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -351,8 +362,8 @@
             }
 
             function escapeHtml(s) {
-                if (!s) return '';
-                return s.replace(/[&<>]/g, m => m==='&'?'&amp;':m==='<'?'&lt;':'&gt;');
+                if (s === null || s === undefined) return '';
+                return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
             }
 
             function checkAuth() {
@@ -405,7 +416,7 @@
 
             function updateStats() {
                 const total = allProducts.length;
-                const lowStock = allProducts.filter(p => p.stock_quantity <= (p.min_stock_level || 0) && p.stock_quantity > 0).length;
+                const lowStock = allProducts.filter(p => p.stock_quantity <= (p.min_stock_level || 5) && p.stock_quantity > 0).length;
                 const outStock = allProducts.filter(p => p.stock_quantity <= 0).length;
                 const expiringSoon = allProducts.filter(p => {
                     if (!p.expiry_date) return false;
@@ -414,23 +425,24 @@
                 }).length;
                 const totalValue = allProducts.reduce((sum, p) => sum + (p.stock_quantity * (p.cost_price || p.price || 0)), 0);
                 document.getElementById('statsGrid').innerHTML = `
-                    <div class="stat-card" onclick="document.getElementById('stockFilter').value='all'; applyFilters();"><div><h4>Total Products</h4><div class="stat-number">${total}</div></div><div class="stat-icon"><i class="fas fa-box"></i></div></div>
-                    <div class="stat-card" onclick="document.getElementById('stockFilter').value='low'; applyFilters();"><div><h4>Low Stock</h4><div class="stat-number" style="color:#f57c00;">${lowStock}</div></div><div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div></div>
-                    <div class="stat-card" onclick="document.getElementById('stockFilter').value='out'; applyFilters();"><div><h4>Out of Stock</h4><div class="stat-number" style="color:#c62828;">${outStock}</div></div><div class="stat-icon"><i class="fas fa-times-circle"></i></div></div>
-                    <div class="stat-card" onclick="document.getElementById('expiryFilter').value='expiring'; applyFilters();"><div><h4>Expiring Soon</h4><div class="stat-number" style="color:#f57c00;">${expiringSoon}</div></div><div class="stat-icon"><i class="fas fa-calendar-times"></i></div></div>
+                    <div class="stat-card" onclick="setQuickFilter('stock','all')"><div><h4>Total Products</h4><div class="stat-number">${total}</div></div><div class="stat-icon"><i class="fas fa-box"></i></div></div>
+                    <div class="stat-card" onclick="setQuickFilter('stock','low')"><div><h4>Low Stock</h4><div class="stat-number" style="color:#f57c00;">${lowStock}</div></div><div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div></div>
+                    <div class="stat-card" onclick="setQuickFilter('stock','out')"><div><h4>Out of Stock</h4><div class="stat-number" style="color:#c62828;">${outStock}</div></div><div class="stat-icon"><i class="fas fa-times-circle"></i></div></div>
+                    <div class="stat-card" onclick="setQuickFilter('expiry','expiring')"><div><h4>Expiring Soon</h4><div class="stat-number" style="color:#f57c00;">${expiringSoon}</div></div><div class="stat-icon"><i class="fas fa-calendar-times"></i></div></div>
                     <div class="stat-card"><div><h4>Stock Value</h4><div class="stat-number">₹${totalValue.toLocaleString('en-IN')}</div></div><div class="stat-icon"><i class="fas fa-rupee-sign"></i></div></div>
                 `;
             }
 
-            function applyFilters() {
+            function getFilteredProducts() {
                 let filtered = [...allProducts];
-                if (currentSearchTerm) {
-                    filtered = filtered.filter(p => p.name.toLowerCase().includes(currentSearchTerm.toLowerCase()) || (p.barcode && p.barcode.includes(currentSearchTerm)));
+                const term = (currentSearchTerm || '').trim().toLowerCase();
+                if (term) {
+                    filtered = filtered.filter(p => (p.name || '').toLowerCase().includes(term) || (p.barcode && String(p.barcode).toLowerCase().includes(term)));
                 }
-                if (currentStockFilter === 'low') filtered = filtered.filter(p => p.stock_quantity <= (p.min_stock_level||0) && p.stock_quantity > 0);
+                if (currentStockFilter === 'low') filtered = filtered.filter(p => p.stock_quantity <= (p.min_stock_level||5) && p.stock_quantity > 0);
                 else if (currentStockFilter === 'out') filtered = filtered.filter(p => p.stock_quantity <= 0);
                 else if (currentStockFilter === 'high') filtered = filtered.filter(p => p.stock_quantity > (p.min_stock_level||5));
-                
+
                 if (currentExpiryFilter === 'expiring') {
                     filtered = filtered.filter(p => {
                         if (!p.expiry_date) return false;
@@ -440,15 +452,35 @@
                 } else if (currentExpiryFilter === 'expired') {
                     filtered = filtered.filter(p => p.expiry_date && new Date(p.expiry_date) < new Date());
                 }
-                
+
                 if (fromDate && toDate) {
                     filtered = filtered.filter(p => {
-                        const created = p.created_at?.split('T')[0];
-                        return created >= fromDate && created <= toDate;
+                        const created = p.created_at ? p.created_at.split('T')[0] : null;
+                        return created && created >= fromDate && created <= toDate;
                     });
                 }
-                renderProducts(filtered);
+                return filtered;
             }
+
+            function applyFilters() {
+                renderProducts(getFilteredProducts());
+            }
+
+            window.setQuickFilter = function(kind, value) {
+                if (kind === 'stock') {
+                    currentStockFilter = value;
+                    document.getElementById('stockFilter').value = value;
+                } else {
+                    currentExpiryFilter = value;
+                    document.getElementById('expiryFilter').value = value;
+                }
+                applyFilters();
+            };
+
+            window.openStockUpdateById = function(id) {
+                const p = allProducts.find(x => x.id == id);
+                if (p) window.openStockUpdate(p.id, p.name, p.stock_quantity);
+            };
 
             function renderProducts(products) {
                 const container = document.getElementById('productsTable');
@@ -466,25 +498,32 @@
                         else if (expiryDays <= 30) { expiryStatus = 'Expiring Soon'; expiryColor = '#f57c00'; }
                         else expiryStatus = 'Valid';
                     }
+                    const stockCls = p.stock_quantity<=0 ? 'stock-out' : (p.stock_quantity<=(p.min_stock_level||5) ? 'stock-low' : 'stock-high');
+                    const stockTxt = p.stock_quantity<=0 ? 'Out of Stock' : (p.stock_quantity<=(p.min_stock_level||5) ? 'Low Stock' : 'In Stock');
+                    const barcodeCell = p.barcode
+                        ? `<div><code style="font-size:0.75rem;">${escapeHtml(p.barcode)}</code><br><button class="btn-success" style="font-size:0.65rem; margin-top:5px; padding:3px 10px;" data-code="${escapeHtml(p.barcode)}" onclick="copyBarcode(this.dataset.code)">Copy</button></div>`
+                        : `<div><span class="stock-badge stock-out">No Barcode</span><br><button class="btn-primary" style="font-size:0.65rem; margin-top:5px; padding:3px 10px;" onclick="generateBarcodeForProduct('${p.id}')">Generate</button></div>`;
                     html += `
                         <tr>
-                            <td>${p.barcode ? `<code style="font-size:0.7rem;">${escapeHtml(p.barcode)}</code><br><button class="btn-success" style="font-size:0.6rem; margin-top:5px; padding:2px 8px;" onclick="copyBarcode('${escapeHtml(p.barcode)}')">Copy</button>` : '<span class="stock-badge stock-out">No Barcode</span><br><button class="btn-primary" style="font-size:0.6rem; margin-top:5px; padding:2px 8px;" onclick="generateBarcodeForProduct(\''+p.id+'\')">Generate</button>'}</td>
-                            <td><strong>${escapeHtml(p.name)}</strong><br><small>${escapeHtml(p.brand || '-')}</small></td>
-                            <td>${escapeHtml(p.brand || '-')}</td>
-                            <td><span class="stock-badge ${p.stock_quantity<=0?'stock-out':(p.stock_quantity<=(p.min_stock_level||5)?'stock-low':'stock-high')}">${p.stock_quantity}</span></td>
-                            <td>${p.min_stock_level || 5}</td>
-                            <td>${p.expiry_date ? new Date(p.expiry_date).toLocaleDateString() : '-'}<br><small style="color:${expiryColor}">${expiryStatus}</small></td>
-                            <td>${p.batch_number || '-'}</td>
-                            <td>${p.stock_quantity<=0?'<span class="stock-badge stock-out">Out of Stock</span>':(p.stock_quantity<=(p.min_stock_level||5)?'<span class="stock-badge stock-low">Low Stock</span>':'<span class="stock-badge stock-high">In Stock</span>')} ${p.expiry_date && new Date(p.expiry_date)<new Date() ? '<span class="stock-badge stock-out">Expired</span>' : ''}</td>
-                            <td>
-                                <button class="btn-primary" style="padding:5px 10px; margin:2px;" onclick="openStockUpdate('${p.id}', '${escapeHtml(p.name)}', ${p.stock_quantity})"><i class="fas fa-exchange-alt"></i></button>
-                                <button class="btn-success" style="padding:5px 10px; margin:2px;" onclick="printSingleBarcode('${p.id}')"><i class="fas fa-print"></i> Print</button>
-                                ${!p.barcode ? `<button class="btn-primary" style="padding:5px 10px; margin:2px;" onclick="generateBarcodeForProduct('${p.id}')"><i class="fas fa-qrcode"></i> Gen</button>` : ''}
-                             </td>
-                         </tr>
+                            <td data-label="Barcode">${barcodeCell}</td>
+                            <td data-label="Product"><strong>${escapeHtml(p.name)}</strong></td>
+                            <td data-label="Brand">${escapeHtml(p.brand || '-')}</td>
+                            <td data-label="Stock"><span class="stock-badge ${stockCls}">${p.stock_quantity}</span></td>
+                            <td data-label="Min Level">${p.min_stock_level || 5}</td>
+                            <td data-label="Expiry"><div>${p.expiry_date ? new Date(p.expiry_date).toLocaleDateString() : '-'}<br><small style="color:${expiryColor}">${expiryStatus}</small></div></td>
+                            <td data-label="Batch">${escapeHtml(p.batch_number || '-')}</td>
+                            <td data-label="Status"><div><span class="stock-badge ${stockCls}">${stockTxt}</span>${p.expiry_date && new Date(p.expiry_date)<new Date() ? ' <span class="stock-badge stock-out">Expired</span>' : ''}</div></td>
+                            <td data-label="Actions">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                                    <button class="btn-primary" style="padding:6px 12px;" onclick="openStockUpdateById('${p.id}')"><i class="fas fa-exchange-alt"></i> Stock</button>
+                                    <button class="btn-success" style="padding:6px 12px;" onclick="printSingleBarcode('${p.id}')"><i class="fas fa-print"></i> Print</button>
+                                    ${!p.barcode ? `<button class="btn-primary" style="padding:6px 12px;" onclick="generateBarcodeForProduct('${p.id}')"><i class="fas fa-qrcode"></i> Gen</button>` : ''}
+                                </div>
+                            </td>
+                        </tr>
                     `;
                 }
-                html += `</tbody>}</table>`;
+                html += `</tbody></table>`;
                 container.innerHTML = html;
             }
 
@@ -545,8 +584,14 @@
             };
 
             window.copyBarcode = function(barcode) {
-                navigator.clipboard.writeText(barcode);
-                showAlert('Barcode copied: ' + barcode, 'success');
+                const done = () => showAlert('Barcode copied: ' + barcode, 'success');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(barcode).then(done).catch(() => showAlert('Copy failed', 'error'));
+                } else {
+                    const t = document.createElement('textarea'); t.value = barcode; document.body.appendChild(t); t.select();
+                    try { document.execCommand('copy'); done(); } catch (e) { showAlert('Copy failed', 'error'); }
+                    t.remove();
+                }
             };
 
             // ========== 48mm THERMAL PRINT (56mm roll) - CENTERED & AUTO-FIT ==========
@@ -633,17 +678,7 @@
 
             // ========== BULK PRINT FOR THERMAL STICKER ROLL (48mm wide, 1 label per page) ==========
             document.getElementById('bulkPrintBtn').onclick = () => {
-                let productsToPrint = [...allProducts];
-                if (currentStockFilter === 'low') productsToPrint = productsToPrint.filter(p => p.stock_quantity <= (p.min_stock_level||5) && p.stock_quantity>0);
-                else if (currentStockFilter === 'out') productsToPrint = productsToPrint.filter(p => p.stock_quantity<=0);
-                else if (currentStockFilter === 'high') productsToPrint = productsToPrint.filter(p => p.stock_quantity > (p.min_stock_level||5));
-                if (currentExpiryFilter === 'expiring') productsToPrint = productsToPrint.filter(p => {
-                    if (!p.expiry_date) return false;
-                    const daysLeft = Math.ceil((new Date(p.expiry_date) - new Date()) / (1000 * 3600 * 24));
-                    return daysLeft <= 30 && daysLeft > 0;
-                });
-                if (currentSearchTerm) productsToPrint = productsToPrint.filter(p => p.name.toLowerCase().includes(currentSearchTerm.toLowerCase()));
-                productsToPrint = productsToPrint.filter(p => p.barcode);
+                let productsToPrint = getFilteredProducts().filter(p => p.barcode);
                 if (!productsToPrint.length) { showAlert('No products with barcode found','error'); return; }
                 
                 const bulkHTML = generateBulkBarcodeHTML(productsToPrint);
@@ -699,11 +734,7 @@
 
             // Export CSV
             document.getElementById('exportCsvBtn').onclick = () => {
-                let productsToExport = [...allProducts];
-                if (currentStockFilter === 'low') productsToExport = productsToExport.filter(p => p.stock_quantity <= (p.min_stock_level||5) && p.stock_quantity>0);
-                else if (currentStockFilter === 'out') productsToExport = productsToExport.filter(p => p.stock_quantity<=0);
-                else if (currentStockFilter === 'high') productsToExport = productsToExport.filter(p => p.stock_quantity > (p.min_stock_level||5));
-                if (currentSearchTerm) productsToExport = productsToExport.filter(p => p.name.toLowerCase().includes(currentSearchTerm.toLowerCase()) || (p.barcode && p.barcode.includes(currentSearchTerm)));
+                let productsToExport = getFilteredProducts();
                 let csv = 'Product Name,Brand,Stock Quantity,Min Level,Price,Barcode,Expiry Date,Batch Number,Status\n';
                 productsToExport.forEach(p => {
                     csv += `"${p.name}","${p.brand||''}",${p.stock_quantity},${p.min_stock_level||5},${p.price},"${p.barcode||''}",${p.expiry_date||''},${p.batch_number||''},${p.stock_quantity<=0?'Out of Stock':(p.stock_quantity<=(p.min_stock_level||5)?'Low Stock':'In Stock')}\n`;
@@ -803,7 +834,7 @@
             });
 
             document.getElementById('searchBtn').onclick = () => {
-                currentSearchTerm = document.getElementById('searchInput').value.toLowerCase();
+                currentSearchTerm = document.getElementById('searchInput').value;
                 applyFilters();
             };
             document.getElementById('searchInput').addEventListener('keypress', (e) => {
